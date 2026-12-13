@@ -36,6 +36,24 @@ npm run db:reset && WEDDS_SAMPLE_DATA=0 npm run dev
 
 Set `WEDDS_DB` to keep the database file somewhere else.
 
+## Postgres (in progress)
+
+The app is moving from SQLite to Postgres with Prisma. Postgres runs in Docker; the app itself still runs on your machine.
+
+```bash
+cp .env.example .env   # first time only
+npm run db:up          # start Postgres and wait until it is healthy
+```
+
+It listens on `localhost:5442` (5432 is often taken by a local Postgres; change `POSTGRES_PORT` and `DATABASE_URL` in `.env` to move it). Data lives in the `wedds_postgres-data` Docker volume, so it survives restarts.
+
+| Script | What it does |
+|---|---|
+| `npm run db:up` | Start Postgres |
+| `npm run db:down` | Stop it (data is kept) |
+| `npm run db:logs` | Follow the Postgres logs |
+| `npm run db:psql` | Open a `psql` shell |
+
 ## Before putting it online
 
 There is no sign-in yet: anyone who can open the app can see and change everything. Add authentication before deploying it anywhere public.

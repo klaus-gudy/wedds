@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wedds
 
-## Getting Started
+Track wedding pledges (ahadi) and contributions: who promised what, who has paid, who still owes, and who on the committee follows up with them. Amounts are in Tanzanian shillings.
 
-First, run the development server:
+## What it does
+
+- **Dashboard**: target, pledged, collected and outstanding totals, progress to target, money collected per week, recent payments, and the largest unpaid balances.
+- **Contributors**: everyone with their pledge, amount paid, balance and status (Paid, Partial, Not paid). Filter by status or side, and search by name or phone. Invitation cards show as ready to issue once a pledge is fully paid.
+- **Record payment**: pick the person, the amount and the method (M-Pesa, Mixx by Yas, Airtel Money, HaloPesa, cash or bank). A preview shows their new balance and the thank-you message.
+- **Receipts**: each payment gets a printable receipt and a Kiswahili thank-you you can send by WhatsApp or SMS with one tap.
+- **Reminders**: the Remind button opens WhatsApp with a polite Kiswahili reminder of the balance already typed in.
+- Works on phones: the sidebar becomes a bottom tab bar.
+
+## Running it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Data is kept in a SQLite file at `data/wedds.db`, using the SQLite built into Node.js (version 22.13 or newer), so no database server is needed. The first run fills it with sample data so the screens have something to show.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+To start again from the sample data, stop the server and delete the database:
 
-## Learn More
+```bash
+npm run db:reset
+```
 
-To learn more about Next.js, take a look at the following resources:
+To start with no sample data, delete the database and start with `WEDDS_SAMPLE_DATA=0`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run db:reset && WEDDS_SAMPLE_DATA=0 npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Set `WEDDS_DB` to keep the database file somewhere else.
 
-## Deploy on Vercel
+## Before putting it online
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+There is no sign-in yet: anyone who can open the app can see and change everything. Add authentication before deploying it anywhere public.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Stack
+
+Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4, and shadcn/ui with the [Stillwater](https://tweakcn.com/r/themes/cmosbagdm000004ju5t9v43tb) theme.

@@ -4,7 +4,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 function createClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
-    throw new Error("DATABASE_URL is not set. Copy .env.example to .env and run `npm run db:up`.");
+    throw new Error("DATABASE_URL is not set. It is set in .claude/settings.json; outside Claude Code, export it yourself. Then run `npm run db:up`.");
   }
   return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }

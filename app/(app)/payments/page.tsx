@@ -11,7 +11,7 @@ import { PAYMENT_METHODS, formatAmount, formatDate } from "@/lib/format";
 
 async function PaymentList() {
   await io();
-  const payments = getPayments();
+  const payments = await getPayments();
   const total = payments.reduce((sum, p) => sum + p.amount, 0);
 
   if (payments.length === 0) {

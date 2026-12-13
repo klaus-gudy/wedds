@@ -5,10 +5,7 @@
       "name": "wedds",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 3330,
-      "env": {
-        "DATABASE_URL": "postgresql://wedds:wedds@localhost:5442/wedds?schema=public"
-      }
+      "port": 3330
     }
   ]
 }

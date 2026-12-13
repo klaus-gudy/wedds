@@ -1,0 +1,252 @@
+// Wedds: contributions and pledges for weddings, send-offs and other events.
+//
+// Tenancy: every row below Tenant carries tenantId. Child tables point at
+// their parent through (id, tenantId) composite keys, so the database itself
+// refuses a row whose tenant differs from its parent's.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────
+
+enum TenantRole {
+  OWNER
+  ADMIN
+}
+
+enum EventType {
+  WEDDING
+  SENDOFF
+  KITCHEN_PARTY
+  ENGAGEMENT
+  BIRTHDAY
+  FUNERAL
+  OTHER
+}
+
+enum EventRole {
+  OWNER
+  ADMIN
+  TREASURER
+  MEMBER
+}
+
+/// Which family a contributor comes through. Only used for weddings.
+enum Side {
+  BRIDE
+  GROOM
+}
+
+enum CardType {
+  SINGLE
+  DOUBLE
+  VIP
+}
+
+enum PaymentMethod {
+  MPESA
+  MIXX
+  AIRTEL
+  HALOPESA
+  CASH
+  BANK
+}
+
+// ─── Accounts ───────────────────────────────────────────────────────────
+
+/// Someone who can sign in, with their phone number and a password.
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String
+  /// E.164, e.g. +255754210118
+  phoneNumber  String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions          Session[]
+  tenantMemberships TenantMember[]
+  eventMemberships  EventMember[]
+}
+
+/// A signed-in browser. The cookie holds a random token; only its SHA-256
+/// hash is stored, so a database leak does not leak sessions.
+model Session {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tokenHash String   @unique
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ─── Tenancy ────────────────────────────────────────────────────────────
+
+/// A workspace that owns events: a person, a planner's business, a church
+/// group. Signing up creates a personal one.
+model Tenant {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  /// For future per-tenant URLs.
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members TenantMember[]
+  events  Event[]
+}
+
+model TenantMember {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  tenantId  String     @db.Uuid
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String     @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      TenantRole @default(ADMIN)
+  createdAt DateTime   @default(now())
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+// ─── Events and committees ──────────────────────────────────────────────
+
+model Event {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  tenantId            String    @db.Uuid
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type                EventType @default(WEDDING)
+  /// "Neema & Baraka"
+  name                String
+  eventDate           DateTime  @db.Date
+  venue               String    @default("")
+  /// Fundraising target in whole units of `currency` (TZS has no cents).
+  target              Int       @default(0)
+  currency            String    @default("TZS") @db.Char(3)
+  /// Shown in reminders, e.g. "M-Pesa 0765 400 300 (Asha Mrema)".
+  paymentInstructions String    @default("")
+  /// Next receipt number to hand out; bumped in the same transaction as the payment.
+  nextReceiptNo       Int       @default(1)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  members      EventMember[]
+  contributors Contributor[]
+
+  @@unique([id, tenantId])
+  @@index([tenantId, eventDate])
+}
+
+/// A committee member. May exist before they have an account: an invite
+/// fills in userId when accepted.
+model EventMember {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenantId        String    @db.Uuid
+  eventId         String    @db.Uuid
+  event           Event     @relation(fields: [eventId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  userId          String?   @db.Uuid
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name            String
+  /// E.164; an invite is matched to the account with this number.
+  phoneNumber     String?
+  role            EventRole @default(MEMBER)
+  /// SHA-256 of the invite link token; cleared once accepted.
+  inviteTokenHash String?   @unique
+  invitedAt       DateTime?
+  joinedAt        DateTime?
+  createdAt       DateTime  @default(now())
+
+  followUps        Contributor[] @relation("FollowUpBy")
+  paymentsReceived Payment[]     @relation("ReceivedBy")
+
+  @@unique([eventId, userId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+// ─── Money ──────────────────────────────────────────────────────────────
+
+model Contributor {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  tenantId     String       @db.Uuid
+  eventId      String       @db.Uuid
+  event        Event        @relation(fields: [eventId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  name         String
+  /// E.164
+  phoneNumber  String?
+  side         Side?
+  /// Uncle, Colleague, Church…
+  relation     String       @default("")
+  /// Committee member who follows up with them.
+  ownerId      String?      @db.Uuid
+  owner        EventMember? @relation("FollowUpBy", fields: [ownerId], references: [id], onDelete: SetNull)
+  cardType     CardType?
+  cardIssuedAt DateTime?
+  note         String       @default("")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  pledges  Pledge[]
+  payments Payment[]
+
+  @@unique([id, eventId, tenantId])
+  @@index([eventId, name])
+  @@index([tenantId])
+}
+
+/// A promise to give. Several per person are allowed ("adding 100,000 more").
+model Pledge {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @db.Uuid
+  eventId       String      @db.Uuid
+  contributorId String      @db.Uuid
+  contributor   Contributor @relation(fields: [contributorId, eventId, tenantId], references: [id, eventId, tenantId], onDelete: Cascade)
+  /// Whole units of the event's currency, > 0 (checked in SQL).
+  amount        Int
+  note          String      @default("")
+  createdAt     DateTime    @default(now())
+
+  @@index([contributorId])
+  @@index([eventId])
+  @@index([tenantId])
+}
+
+/// Money received. Totals, balances and statuses are always computed from
+/// pledges and payments, never stored.
+model Payment {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  tenantId      String        @db.Uuid
+  eventId       String        @db.Uuid
+  contributorId String        @db.Uuid
+  /// Restrict: a person with recorded money cannot be deleted by accident.
+  contributor   Contributor   @relation(fields: [contributorId, eventId, tenantId], references: [id, eventId, tenantId], onDelete: Restrict)
+  /// Sequential within the event: RCPT-0042.
+  receiptNo     Int
+  /// Whole units of the event's currency, > 0 (checked in SQL).
+  amount        Int
+  method        PaymentMethod
+  /// M-Pesa transaction ID, bank reference… empty for cash.
+  reference     String        @default("")
+  receivedById  String?       @db.Uuid
+  receivedBy    EventMember?  @relation("ReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+  paidOn        DateTime      @db.Date
+  note          String        @default("")
+  createdAt     DateTime      @default(now())
+
+  @@unique([eventId, receiptNo])
+  /// The same M-Pesa or bank reference cannot be recorded twice in one event.
+  @@unique([eventId, method, reference], where: raw("reference <> ''"))
+  @@index([contributorId])
+  @@index([eventId, paidOn])
+  @@index([tenantId])
+}

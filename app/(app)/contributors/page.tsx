@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { type ContributorRow, getContributors, getWedding } from "@/lib/data";
+import { type ContributorRow, getContributors, getEvent } from "@/lib/data";
+import { usesSides } from "@/lib/events";
+import { can } from "@/lib/roles";
 import { CARD_TYPES, formatAmount, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -49,9 +51,19 @@ function hrefFor(params: Params, status: Filter) {
   return qs ? `/contributors?${qs}` : "/contributors";
 }
 
-function CardState({ c }: { c: ContributorRow }) {
+function CardState({ c, canIssue }: { c: ContributorRow; canIssue: boolean }) {
   if (!c.card_type) return <span className="text-muted-foreground">—</span>;
   const ready = c.status === "paid";
+  if (!canIssue) {
+    return (
+      <div>
+        <div>{CARD_TYPES[c.card_type]}</div>
+        <div className="text-xs text-muted-foreground">
+          {c.card_issued ? "Issued" : ready ? "Ready to issue" : "On hold until paid"}
+        </div>
+      </div>
+    );
+  }
   return (
     <div>
       <div>{CARD_TYPES[c.card_type]}</div>
@@ -86,8 +98,10 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
   const side = params.side ?? "";
   const q = (params.q ?? "").trim();
 
-  const everyone = getContributors();
-  const wedding = getWedding();
+  const [everyone, event] = await Promise.all([getContributors(), getEvent()]);
+  const showSides = usesSides(event.type);
+  const canRecord = can(event.role, "money:record");
+  const canIssue = can(event.role, "card:issue");
   const scoped = everyone.filter((c) => matches(c, "all", side, q));
   const rows = everyone.filter((c) => matches(c, filter, side, q));
   const counts: Record<Filter, number> = {
@@ -130,14 +144,16 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
               className="h-10 w-60 bg-card pl-9"
             />
           </label>
-          <label className="flex h-10 items-center gap-1.5 rounded-lg border bg-card px-3 text-sm">
-            <span className="text-muted-foreground">Side</span>
-            <select name="side" defaultValue={side} className="bg-transparent outline-none">
-              <option value="">Both</option>
-              <option value="bride">Bride</option>
-              <option value="groom">Groom</option>
-            </select>
-          </label>
+          {showSides ? (
+            <label className="flex h-10 items-center gap-1.5 rounded-lg border bg-card px-3 text-sm">
+              <span className="text-muted-foreground">Side</span>
+              <select name="side" defaultValue={side} className="bg-transparent outline-none">
+                <option value="">Both</option>
+                <option value="bride">Bride</option>
+                <option value="groom">Groom</option>
+              </select>
+            </label>
+          ) : null}
           <Button type="submit" variant="outline" className="h-10 px-4">
             Apply
           </Button>
@@ -188,11 +204,13 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
                       <dd className="font-semibold tabular-nums">{formatAmount(c.balance)}</dd>
                     </div>
                   </dl>
-                  <div className="flex gap-2 px-3">
-                    <Button asChild variant="outline" size="lg" className="flex-1">
-                      <Link href={`/payments/new?contributor=${c.id}`}>Record payment</Link>
-                    </Button>
-                    <RemindLink contributor={c} wedding={wedding} size="lg" />
+                  <div className="flex gap-2 px-3 empty:hidden">
+                    {canRecord ? (
+                      <Button asChild variant="outline" size="lg" className="flex-1">
+                        <Link href={`/payments/new?contributor=${c.id}`}>Record payment</Link>
+                      </Button>
+                    ) : null}
+                    <RemindLink contributor={c} event={event} size="lg" />
                   </div>
                 </Card>
               </li>
@@ -205,7 +223,7 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
               <TableHeader className="bg-sidebar">
                 <TableRow>
                   <TableHead className="w-[26%] pl-4">Contributor</TableHead>
-                  <TableHead className="w-[10%]">Side</TableHead>
+                  <TableHead className="w-[10%]">{showSides ? "Side" : "Relation"}</TableHead>
                   <TableHead className="w-[14%]">Card</TableHead>
                   <TableHead className="w-[11%] text-right">Pledged</TableHead>
                   <TableHead className="w-[11%] text-right">Paid</TableHead>
@@ -222,9 +240,13 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
                           {initials(c.name)}
                         </span>
                         <div>
-                          <Link href={`/payments/new?contributor=${c.id}`} className="font-medium hover:underline">
-                            {c.name}
-                          </Link>
+                          {canRecord ? (
+                            <Link href={`/payments/new?contributor=${c.id}`} className="font-medium hover:underline">
+                              {c.name}
+                            </Link>
+                          ) : (
+                            <span className="font-medium">{c.name}</span>
+                          )}
                           <div className="text-xs text-muted-foreground">
                             {c.phone || "No phone"} · by {c.owner_name ?? "—"}
                           </div>
@@ -232,11 +254,17 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
                       </div>
                     </TableCell>
                     <TableCell>
-                      {c.side === "bride" ? "Bride" : "Groom"}
-                      {c.relation ? <div className="text-xs text-muted-foreground">{c.relation}</div> : null}
+                      {showSides ? (
+                        <>
+                          {c.side === "bride" ? "Bride" : c.side === "groom" ? "Groom" : "—"}
+                          {c.relation ? <div className="text-xs text-muted-foreground">{c.relation}</div> : null}
+                        </>
+                      ) : (
+                        c.relation || "—"
+                      )}
                     </TableCell>
                     <TableCell>
-                      <CardState c={c} />
+                      <CardState c={c} canIssue={canIssue} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{formatAmount(c.pledged)}</TableCell>
                     <TableCell className="text-right tabular-nums">{c.paid ? formatAmount(c.paid) : "—"}</TableCell>
@@ -249,7 +277,7 @@ async function ContributorList({ searchParams }: { searchParams: Promise<Params>
                           <StatusBadge status={c.status} />
                           <PaidBar status={c.status} paid={c.paid} pledged={c.pledged} />
                         </div>
-                        <RemindLink contributor={c} wedding={wedding} />
+                        <RemindLink contributor={c} event={event} />
                       </div>
                     </TableCell>
                   </TableRow>

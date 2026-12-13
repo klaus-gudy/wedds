@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wedds}
       POSTGRES_DB: ${POSTGRES_DB:-wedds}
     ports:
-      # 5432 is often taken by a local Postgres; change POSTGRES_PORT (and DATABASE_URL) in .claude/settings.json if 5442 is too.
+      # 5432 is often taken by a local Postgres; change POSTGRES_PORT in .env if 5442 is too.
       - "127.0.0.1:${POSTGRES_PORT:-5442}:5432"
     volumes:
       # Postgres 18 images keep data under /var/lib/postgresql/<major>/.

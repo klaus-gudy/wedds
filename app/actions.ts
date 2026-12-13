@@ -2,13 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CARD_TYPES, PAYMENT_METHODS, SIDES, parseAmount } from "@/lib/format";
 
 export type FormState = { error?: string };
 
-// NOTE: there is no sign-in yet, so anyone who can open the app can call
-// these. Add authentication before putting the app on the internet.
+// Every action checks the session itself: Server Actions can be called with
+// a direct POST, so the proxy redirect alone does not protect them.
 
 function text(formData: FormData, key: string, max = 200): string {
   return String(formData.get(key) ?? "").trim().slice(0, max);
@@ -28,6 +29,7 @@ export async function createContributor(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  await requireUser();
   const name = text(formData, "name", 120);
   const phone = text(formData, "phone", 30);
   const side = text(formData, "side");
@@ -70,6 +72,7 @@ export async function recordPayment(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  await requireUser();
   const contributorId = optionalId(formData, "contributor_id");
   const amount = parseAmount(formData.get("amount"));
   const method = text(formData, "method");
@@ -102,6 +105,7 @@ export async function recordPayment(
 }
 
 export async function setCardIssued(formData: FormData): Promise<void> {
+  await requireUser();
   const id = optionalId(formData, "contributor_id");
   if (id === null) return;
   const issued = formData.get("issued") === "1" ? 1 : 0;

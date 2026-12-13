@@ -1,0 +1,9 @@
+{
+  "env": {
+    "POSTGRES_USER": "wedds",
+    "POSTGRES_PASSWORD": "wedds",
+    "POSTGRES_DB": "wedds",
+    "POSTGRES_PORT": "5442",
+    "DATABASE_URL": "postgresql://wedds:wedds@localhost:5442/wedds?schema=public"
+  }
+}

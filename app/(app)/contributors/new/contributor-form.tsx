@@ -18,11 +18,16 @@ const fieldClass =
 
 export function ContributorForm({
   committee,
-  thenPay,
+  showSides,
+  canRecord,
+  thenPay: thenPayRequested,
 }: {
   committee: CommitteeMember[];
+  showSides: boolean;
+  canRecord: boolean;
   thenPay: boolean;
 }) {
+  const thenPay = thenPayRequested && canRecord;
   const [state, formAction, pending] = useActionState<FormState, FormData>(createContributor, {});
 
   return (
@@ -47,23 +52,25 @@ export function ContributorForm({
             </div>
           </div>
 
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Side</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(Object.keys(SIDES) as (keyof typeof SIDES)[]).map((side, i) => (
-                <label
-                  key={side}
-                  className={cn(
-                    "flex h-11 cursor-pointer items-center justify-center rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted",
-                    "has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-                  )}
-                >
-                  <input type="radio" name="side" value={side} defaultChecked={i === 0} className="sr-only" />
-                  {SIDES[side]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {showSides ? (
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Side</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(SIDES) as (keyof typeof SIDES)[]).map((side, i) => (
+                  <label
+                    key={side}
+                    className={cn(
+                      "flex h-11 cursor-pointer items-center justify-center rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted",
+                      "has-checked:border-primary has-checked:bg-accent has-checked:text-accent-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                    )}
+                  >
+                    <input type="radio" name="side" value={side} defaultChecked={i === 0} className="sr-only" />
+                    {SIDES[side]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
@@ -132,16 +139,18 @@ export function ContributorForm({
             <Button asChild variant="outline" className="h-11 px-5">
               <Link href="/contributors">Cancel</Link>
             </Button>
-            <Button
-              type="submit"
-              name="then"
-              value="pay"
-              variant={thenPay ? "default" : "outline"}
-              disabled={pending}
-              className="h-11 px-5"
-            >
-              Save and record payment
-            </Button>
+            {canRecord ? (
+              <Button
+                type="submit"
+                name="then"
+                value="pay"
+                variant={thenPay ? "default" : "outline"}
+                disabled={pending}
+                className="h-11 px-5"
+              >
+                Save and record payment
+              </Button>
+            ) : null}
           </div>
         </CardContent>
       </Card>

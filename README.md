@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3330. The port is fixed to 3330 in the `dev` and `start` scripts in `package.json` (and in `.claude/launch.json` for the Claude preview), so it never collides with other apps on 3000 or 3001.
 
 Data is kept in a SQLite file at `data/wedds.db`, using the SQLite built into Node.js (version 22.13 or newer), so no database server is needed. The first run fills it with sample data so the screens have something to show.
 
@@ -41,11 +41,24 @@ Set `WEDDS_DB` to keep the database file somewhere else.
 The app is moving from SQLite to Postgres with Prisma. Postgres runs in Docker; the app itself still runs on your machine.
 
 ```bash
-cp .env.example .env   # first time only
-npm run db:up          # start Postgres and wait until it is healthy
+npm run db:up   # start Postgres and wait until it is healthy
 ```
 
-It listens on `localhost:5442` (5432 is often taken by a local Postgres; change `POSTGRES_PORT` and `DATABASE_URL` in `.env` to move it). Data lives in the `wedds_postgres-data` Docker volume, so it survives restarts.
+It listens on `localhost:5442` (5432 is often taken by a local Postgres; change `POSTGRES_PORT` and `DATABASE_URL` to move it). Data lives in the `wedds_postgres-data` Docker volume, so it survives restarts.
+
+### Environment variables
+
+There is no `.env` file. The variables live in the `env` block of [.claude/settings.json](.claude/settings.json), which Claude Code sets for every command it runs in this project (Prisma, docker compose, `npm run dev` from a shell). The Claude preview server does not read that block, so the variables the app needs at runtime (`DATABASE_URL`) are also repeated in the `env` of [.claude/launch.json](.claude/launch.json).
+
+| Variable | Default | Used by |
+|---|---|---|
+| `POSTGRES_USER` | `wedds` | docker-compose |
+| `POSTGRES_PASSWORD` | `wedds` | docker-compose |
+| `POSTGRES_DB` | `wedds` | docker-compose |
+| `POSTGRES_PORT` | `5442` | docker-compose (host port) |
+| `DATABASE_URL` | `postgresql://wedds:wedds@localhost:5442/wedds?schema=public` | Prisma and the app |
+
+Outside Claude Code, export the same variables in your shell before running the scripts. Add any new variable to `.claude/settings.json`, to `.claude/launch.json` if the app reads it, and to this table.
 
 | Script | What it does |
 |---|---|

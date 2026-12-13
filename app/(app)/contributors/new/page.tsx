@@ -3,13 +3,23 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { getCommittee } from "@/lib/data";
+import { getCommittee, getEvent } from "@/lib/data";
+import { usesSides } from "@/lib/events";
+import { can } from "@/lib/roles";
 import { ContributorForm } from "./contributor-form";
 
 async function LoadedForm({ searchParams }: { searchParams: Promise<{ then?: string }> }) {
   const { then } = await searchParams;
   await io();
-  return <ContributorForm committee={getCommittee()} thenPay={then === "pay"} />;
+  const [committee, event] = await Promise.all([getCommittee(), getEvent()]);
+  return (
+    <ContributorForm
+      committee={committee}
+      showSides={usesSides(event.type)}
+      canRecord={can(event.role, "money:record")}
+      thenPay={then === "pay"}
+    />
+  );
 }
 
 export default function NewContributorPage({ searchParams }: PageProps<"/contributors/new">) {

@@ -60,15 +60,22 @@ The schema is in [prisma/schema.prisma](prisma/schema.prisma). The Prisma client
 
 How the data is organised:
 
-- A **Tenant** (workspace) owns **Events** (wedding, send-off, kitchen party…). Signing up will create a personal tenant and a first event.
+- A **Tenant** (workspace) owns **Events** (wedding, send-off, kitchen party…). Signing up creates a personal tenant and a first event.
 - Each event has a committee of **EventMembers** with a role (owner, admin, treasurer, member), and **Contributors** with their **Pledges** and **Payments**.
 - Every row carries `tenantId`, and child rows reference their parent through `(id, tenantId)`, so the database rejects data that crosses tenants.
 - Totals, balances and statuses are always calculated from pledges and payments, never stored.
 - The database also rejects zero or negative amounts, phone numbers not in `+255…` form, and the same M-Pesa or bank reference recorded twice in one event.
 
-## Before putting it online
+## Accounts
 
-There is no sign-in yet: anyone who can open the app can see and change everything. Add authentication before deploying it anywhere public.
+People sign in with their phone number and a password; there are no SMS codes yet. Postgres must be running (`npm run db:up`) for sign-in to work.
+
+- **Create an account** at `/sign-up`. It asks for your name, phone number and password, and your first event (type, name and date). In one step it creates your account, a personal workspace (tenant) that you own, and the event with you as its owner.
+- **Sign in** at `/sign-in`. A phone number can be typed as `0754 123 456`, `754123456` or `+255 754 123 456`; it is stored as `+255754123456`.
+- Every app page and every action needs a signed-in user. Signed-out visitors are sent to the sign-in page and back to where they were going afterwards.
+- Passwords are hashed with scrypt. The session cookie holds a random token; the database keeps only its SHA-256 hash, so a leaked database cannot be used to sign in. Sessions last 30 days, and signing out deletes them.
+
+For now the sidebar shows your event, but the contributors and payments pages still read the SQLite sample data. Moving them onto your event in Postgres is the next step.
 
 ## Stack
 

@@ -7,7 +7,7 @@
 | **Scope** | Pledge (ahadi) and contribution tracking for Tanzanian family events |
 | **Currency** | TZS, whole shillings only |
 
-**Progress:** §1–§5 drafted · §6.1 Event Owner and §6.3 Treasurer drafted · §6.2, §6.4–§6.6 to come
+**Progress:** §1–§5 drafted · §6.1 Event Owner, §6.3 Treasurer and §6.4 Committee Member drafted · §6.2, §6.5, §6.6 to come
 
 ---
 
@@ -243,7 +243,81 @@ The treasurer is the one person the committee trusts with the money. They receiv
 | Q7 | Who may **void** — Treasurer alone, or Treasurer + approval by Owner? | Stakeholder | Yes, for TRE-12 |
 | Q8 | Can a card be issued **before full payment** at the committee's discretion (e.g. VIP, close family)? | Stakeholder | No |
 | Q9 | Should "Record payment" be hidden from Members on the payments page (it shows today, then refuses)? | Design | No |
-### 6.4 Committee Member (A4) — *to be written*
+### 6.4 Committee Member (A4)
+
+Most of the committee are members. Each one brings in "their" people — relatives, colleagues, church friends — writes down what they pledged at the meeting, and chases them until they pay. They never touch money in the app: when someone pays, the treasurer records it. Every higher role (Owner, Admin, Treasurer) can also do what is in this section.
+
+#### User stories
+
+1. As a committee member, I want to add a contributor with their pledge right at the meeting, from my phone, so that no promise is forgotten by the next day.
+2. As a committee member, I want to be named as the follow-up person for the people I bring in, so that everyone knows who is responsible for chasing them.
+3. As a committee member, I want to see only my own people and what each still owes, so that I know exactly whom to call this week without scrolling the whole list.
+4. As a committee member, I want to send a polite Kiswahili reminder with the balance and how to pay already written, so that chasing a relative is not awkward and takes one tap.
+5. As a committee member, I want to find a person quickly by name or phone, so that I can answer "how much do I still owe?" on the spot.
+6. As a committee member, I want to add to someone's pledge when they promise more, so that their balance stays right without creating a second entry for them.
+7. As a committee member, I want to be warned when the person I am adding is already on the list, so that we don't chase the same uncle twice.
+8. As a committee member, I want to see when they were last reminded, so that I don't remind the same person three times in one day.
+
+#### Requirements
+
+| ID | Requirement | Pri | Status |
+|---|---|---|---|
+| MEM-01 | **Add contributor**: full name (required), phone, side (weddings/engagements), relationship, follow-up by, first pledge, invitation card type, note. | P0 | Built |
+| MEM-02 | **Contributor list** with Pledged, Paid, Balance, Status, Card, follow-up name; table on larger screens, one card per person on phones. | P0 | Built |
+| MEM-03 | **Filter** by status (All / Paid / Partial / Not paid, with counts) and side; **search** by name or phone digits. | P0 | Built |
+| MEM-04 | **Remind** by WhatsApp with a Kiswahili message: name, pledge, event, date, balance, payment instructions. Shown only for people with a phone and a balance. | P0 | Built |
+| MEM-05 | **See the dashboard** and payments list (read-only). | P0 | Built |
+| MEM-06 | **"My people" view**: filter the list to contributors whose follow-up is me; also a per-member filter for the chair. | P0 | Not built |
+| MEM-07 | **Follow-up defaults to me** when I add a contributor (today it defaults to nobody). | P1 | Not built |
+| MEM-08 | **Add to a pledge** (a further ahadi) from the contributor's row. | P0 | Not built — data model supports it |
+| MEM-09 | **Edit contributor**: fix name, phone, side, relation, follow-up, card type, note. | P0 | Not built |
+| MEM-10 | **Duplicate warning**: same phone, or very similar name, already in the event → warn, let the user open the existing one or add anyway. | P1 | Not built |
+| MEM-11 | **Remind by SMS** as well as WhatsApp. | P1 | Not built — WhatsApp only |
+| MEM-12 | **Log reminders**: record who sent a reminder and when; show "Reminded 2 days ago by Asha". | P1 | Not built |
+| MEM-13 | **Bulk reminders**: open reminders one after another for everyone with a balance in my people. | P2 | Not built |
+| MEM-14 | **Remove a contributor** added by mistake, only if no payment is recorded (BR-07). | P1 | Not built |
+
+#### Acceptance criteria
+
+**MEM-01 Add contributor**
+- [ ] Any committee role can add; the form is refused only for someone not on the committee.
+- [ ] Name is required; phone is optional, but if typed must be a valid number (BR-08) — "Enter a valid phone number, like 0754 123 456, or leave it empty."
+- [ ] For a wedding or engagement, side is required and defaults to Bride; for other event types the side field is not shown and nothing is stored.
+- [ ] Pledge may be empty or 0 (no pledge yet); otherwise a whole number up to 2 billion, saved as the first pledge.
+- [ ] Follow-up must be a committee member of this event, or nobody.
+- [ ] After saving, the user returns to the list; a Treasurer/Admin/Owner can choose "Save and record payment" instead and lands on the payment form with this person chosen. A Member never sees that option.
+
+**MEM-03 Filter and search**
+- [ ] Status tab counts reflect the current side and search, so the numbers always add up to "All".
+- [ ] Searching `0754 21` finds `+255754210118`; searching `neema` finds "Neema Mushi".
+- [ ] Filters live in the URL, so a filtered list can be shared with another committee member.
+- [ ] No matches shows "Nobody matches these filters."; an empty event shows "No contributors yet." with a button to add the first.
+
+**MEM-04 Remind**
+- [ ] Message reads: "Habari <first name>, tunakushukuru kwa ahadi yako ya <pledge> kwa <Harusi ya …> (<date>). Salio ni <balance>. Unaweza kulipa kupitia <payment instructions>. Asante!" — the payment sentence is left out when the event has no instructions.
+- [ ] Remind is not shown for someone fully paid or without a phone number.
+- [ ] Nothing is sent by the system; the member's own WhatsApp opens with the text, and they press send.
+
+**MEM-06 My people**
+- [ ] A "Mine" filter shows only contributors whose follow-up is the signed-in member, with the same status counts and search.
+- [ ] Owner and Admin can pick any committee member to see their people and totals (pledged, collected, outstanding per member).
+
+**MEM-08 Add to pledge**
+- [ ] Adding 100,000 to someone who pledged 200,000 and paid 200,000 makes Pledged 300,000, Balance 100,000, Status Partial — and their card goes back to "On hold" if not yet issued.
+- [ ] Each extra pledge keeps its own date and note, so the history shows "200,000 on 2 Nov · +100,000 on 30 Nov".
+
+**MEM-09 Edit contributor**
+- [ ] Editing never changes their pledges or payments; those have their own flows (MEM-08, TRE-12).
+- [ ] Changing the phone to one already used by another contributor in the event shows the duplicate warning (MEM-10).
+
+#### Open questions — Committee Member
+
+| # | Question | Who | Blocking? |
+|---|---|---|---|
+| Q10 | Should Members see **everyone's** pledges and balances, or only their own people's? (Today: everyone, plus dashboard totals.) Links to Q4. | Stakeholder | Yes, for MEM-06 |
+| Q11 | May a Member **edit or reduce** a pledge, or only add to it? Reducing a promise is sensitive. | Stakeholder | Yes, for MEM-08/09 |
+| Q12 | May a Member choose the **card type** (VIP, double) when adding someone, or is that for the Owner/Admin? | Stakeholder | No |
+| Q13 | Should a reminder be **rate-limited** (e.g. not more than once per 3 days per person)? | Stakeholder | No |
 ### 6.5 Contributor (A5) — *to be written*
 ### 6.6 Visitor (A6) — *to be written*
 
@@ -264,6 +338,6 @@ The treasurer is the one person the committee trusts with the money. They receiv
 | Phase | Scope |
 |---|---|
 | **v1.0** (now) | Accounts, events, contributors with first pledge, payments with receipts, dashboard, reminders and thank-yous via WhatsApp/SMS links, card issued flag |
-| **v1.1** | Committee invites and roles (OWN-06…08), void payment (TRE-12), server checks for card issue and dates (TRE-10, TRE-11), edit contributor, add further pledges, password reset |
-| **v1.2** | Export, ownership transfer, per-member "my people" view |
+| **v1.1** | Committee invites and roles (OWN-06…08), void payment (TRE-12), server checks for card issue and dates (TRE-10, TRE-11), "my people" view (MEM-06), edit contributor (MEM-09), add to pledge (MEM-08), password reset |
+| **v1.2** | Export, ownership transfer, duplicate warning, SMS reminders and reminder log (MEM-10…12) |
 | **Later** | In-app mobile-money collection, server-sent SMS, shared workspaces |

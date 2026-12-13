@@ -7,21 +7,22 @@ import { PrintButton } from "@/components/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { getContributor, getPayment, getWedding } from "@/lib/data";
+import { getContributor, getEvent, getPayment } from "@/lib/data";
+import { eventTitleSw } from "@/lib/events";
+import { can } from "@/lib/roles";
 import { CARD_TYPES, PAYMENT_METHODS, formatAmount, formatDate } from "@/lib/format";
 import { smsLink, thankYouMessage, whatsappLink } from "@/lib/messages";
 
-function receiptNumber(id: number) {
-  return `RCPT-${String(id).padStart(4, "0")}`;
+function receiptNumber(receiptNo: number) {
+  return `RCPT-${String(receiptNo).padStart(4, "0")}`;
 }
 
 async function Receipt({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await io();
-  const payment = getPayment(Number(id));
+  const payment = await getPayment(id);
   if (!payment) notFound();
-  const contributor = getContributor(payment.contributor_id);
-  const wedding = getWedding();
+  const [contributor, event] = await Promise.all([getContributor(payment.contributor_id), getEvent()]);
 
   // Pledge and totals are the contributor's figures as of today, which can
   // include payments made after this one.
@@ -33,7 +34,7 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
     method: payment.method,
     pledged,
     paidTotal,
-    wedding,
+    event,
   });
 
   const rows: [string, string][] = [
@@ -67,10 +68,10 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
               </div>
               <h1 className="mt-2 font-serif text-4xl">Receipt</h1>
               <p className="text-sm text-muted-foreground">
-                Harusi ya {wedding.couple} · {formatDate(wedding.wedding_date)}
+                {eventTitleSw(event)} · {formatDate(event.event_date)}
               </p>
             </div>
-            <span className="font-mono text-sm text-muted-foreground">{receiptNumber(payment.id)}</span>
+            <span className="font-mono text-sm text-muted-foreground">{receiptNumber(payment.receipt_no)}</span>
           </div>
         </CardHeader>
         <CardContent>
@@ -116,12 +117,14 @@ async function Receipt({ params }: { params: Promise<{ id: string }> }) {
         </Card>
         <div className="grid grid-cols-2 gap-2">
           <PrintButton />
-          <Button asChild variant="outline" className="h-11">
-            <Link href="/payments/new">
-              <Plus aria-hidden />
-              Another
-            </Link>
-          </Button>
+          {can(event.role, "money:record") ? (
+            <Button asChild variant="outline" className="h-11">
+              <Link href="/payments/new">
+                <Plus aria-hidden />
+                Another
+              </Link>
+            </Button>
+          ) : null}
         </div>
       </aside>
     </div>

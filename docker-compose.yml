@@ -1,0 +1,25 @@
+name: wedds
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: wedds-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wedds}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wedds}
+      POSTGRES_DB: ${POSTGRES_DB:-wedds}
+    ports:
+      # 5432 is often taken by a local Postgres; change POSTGRES_PORT in .env if 5442 is too.
+      - "127.0.0.1:${POSTGRES_PORT:-5442}:5432"
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

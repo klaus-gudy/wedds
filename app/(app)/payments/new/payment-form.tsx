@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { CommitteeMember, ContributorRow, Wedding } from "@/lib/data";
+import type { CommitteeMember, ContributorRow, EventInfo } from "@/lib/data";
 import {
   CARD_TYPES,
   PAYMENT_METHODS,
@@ -32,24 +32,24 @@ const fieldClass =
 export function PaymentForm({
   contributors,
   committee,
-  wedding,
+  event,
   initialContributorId,
   today,
 }: {
   contributors: Option[];
   committee: CommitteeMember[];
-  wedding: Wedding;
-  initialContributorId: number | null;
+  event: EventInfo;
+  initialContributorId: string | null;
   today: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(recordPayment, {});
-  const [contributorId, setContributorId] = useState<number | null>(initialContributorId);
+  const [contributorId, setContributorId] = useState<string | null>(initialContributorId);
   const selected = contributors.find((c) => c.id === contributorId) ?? null;
   const [amountText, setAmountText] = useState(
     selected && selected.balance > 0 ? formatAmount(selected.balance) : "",
   );
   const [method, setMethod] = useState<PaymentMethod>("mpesa");
-  const treasurer = committee.find((m) => m.role === "treasurer") ?? committee[0];
+  const treasurer = committee.find((m) => m.role === "TREASURER") ?? committee[0];
 
   const amount = parseAmount(amountText);
   const validAmount = Number.isInteger(amount) && amount > 0 ? amount : 0;
@@ -58,7 +58,7 @@ export function PaymentForm({
   const done = pledged > 0 ? paidAfter >= pledged : validAmount > 0;
   const pctAfter = pledged > 0 ? Math.min(100, Math.round((paidAfter / pledged) * 100)) : 0;
 
-  function pickContributor(id: number | null) {
+  function pickContributor(id: string | null) {
     setContributorId(id);
     const next = contributors.find((c) => c.id === id);
     setAmountText(next && next.balance > 0 ? formatAmount(next.balance) : "");
@@ -87,7 +87,7 @@ export function PaymentForm({
                 name="contributor_id"
                 required
                 value={contributorId ?? ""}
-                onChange={(e) => pickContributor(e.target.value ? Number(e.target.value) : null)}
+                onChange={(e) => pickContributor(e.target.value || null)}
                 className={fieldClass}
               >
                 <option value="">Choose a person…</option>
@@ -296,7 +296,7 @@ export function PaymentForm({
                   method,
                   pledged,
                   paidTotal: paidAfter,
-                  wedding,
+                  event,
                 })}
               </p>
               <p className="text-xs text-muted-foreground">

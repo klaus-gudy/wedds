@@ -1,34 +1,46 @@
-import { db } from "@/lib/db";
+import { cache } from "react";
+import type { EventRole, EventType } from "@/generated/prisma/enums";
+import { requireEvent } from "@/lib/auth";
 import type { CardType, PaymentMethod, Side } from "@/lib/format";
 import { todayIso } from "@/lib/format";
+import { formatPhone } from "@/lib/phone";
+import { prisma } from "@/lib/prisma";
 
-export type Wedding = {
-  couple: string;
-  wedding_date: string;
+// Every getter here resolves the signed-in user's current event itself and
+// filters by it, so no caller can ask for another event's data.
+
+export type EventInfo = {
+  id: string;
+  type: EventType;
+  name: string;
+  event_date: string;
   venue: string;
   target: number;
   payment_instructions: string;
+  /** The signed-in user's role on this event's committee. */
+  role: EventRole;
 };
 
 export type CommitteeMember = {
-  id: number;
+  id: string;
   name: string;
   phone: string;
-  role: "admin" | "treasurer" | "member";
+  role: EventRole;
 };
 
 export type Status = "paid" | "partial" | "unpaid";
 
 export type ContributorRow = {
-  id: number;
+  id: string;
   name: string;
+  /** Local form, "0754 210 118", or "" when unknown. */
   phone: string;
-  side: Side;
+  side: Side | null;
   relation: string;
-  owner_id: number | null;
+  owner_id: string | null;
   owner_name: string | null;
   card_type: CardType | null;
-  card_issued: number;
+  card_issued: boolean;
   pledged: number;
   paid: number;
   balance: number;
@@ -37,8 +49,9 @@ export type ContributorRow = {
 };
 
 export type PaymentRow = {
-  id: number;
-  contributor_id: number;
+  id: string;
+  receipt_no: number;
+  contributor_id: string;
   contributor_name: string;
   contributor_phone: string;
   amount: number;
@@ -50,23 +63,19 @@ export type PaymentRow = {
   created_at: string;
 };
 
-// node:sqlite returns null-prototype rows; copy them into plain objects so
-// they can be passed to Client Components.
-function plain<T>(rows: unknown[]): T[] {
-  return rows.map((row) => ({ ...(row as object) }) as T);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID.test(value);
 }
 
-export function getWedding(): Wedding {
-  const row = db()
-    .prepare("SELECT couple, wedding_date, venue, target, payment_instructions FROM wedding WHERE id = 1")
-    .get();
-  return { ...(row as Wedding) };
+/** A @db.Date value as "YYYY-MM-DD". */
+function day(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-export function getCommittee(): CommitteeMember[] {
-  return plain<CommitteeMember>(
-    db().prepare("SELECT id, name, phone, role FROM committee_members ORDER BY id").all(),
-  );
+function dateOnly(iso: string): Date {
+  return new Date(`${iso}T00:00:00Z`);
 }
 
 function statusOf(pledged: number, paid: number): Status {
@@ -75,52 +84,126 @@ function statusOf(pledged: number, paid: number): Status {
   return "unpaid";
 }
 
-export function getContributors(): ContributorRow[] {
-  const rows = plain<Omit<ContributorRow, "balance" | "status">>(
-    db()
-      .prepare(
-        `SELECT c.id, c.name, c.phone, c.side, c.relation, c.owner_id, m.name AS owner_name,
-                c.card_type, c.card_issued,
-                COALESCE((SELECT SUM(amount) FROM pledges p WHERE p.contributor_id = c.id), 0) AS pledged,
-                COALESCE((SELECT SUM(amount) FROM payments y WHERE y.contributor_id = c.id), 0) AS paid,
-                (SELECT MAX(paid_on) FROM payments y WHERE y.contributor_id = c.id) AS last_paid_on
-           FROM contributors c
-           LEFT JOIN committee_members m ON m.id = c.owner_id
-          ORDER BY c.name COLLATE NOCASE`,
-      )
-      .all(),
-  );
-  return rows.map((row) => ({
-    ...row,
-    balance: Math.max(0, row.pledged - row.paid),
-    status: statusOf(row.pledged, row.paid),
+export const getEvent = cache(async (): Promise<EventInfo> => {
+  const { eventId, role } = await requireEvent();
+  const event = await prisma.event.findUniqueOrThrow({
+    where: { id: eventId },
+    select: {
+      id: true,
+      type: true,
+      name: true,
+      eventDate: true,
+      venue: true,
+      target: true,
+      paymentInstructions: true,
+    },
+  });
+  return {
+    id: event.id,
+    type: event.type,
+    name: event.name,
+    event_date: day(event.eventDate),
+    venue: event.venue,
+    target: event.target,
+    payment_instructions: event.paymentInstructions,
+    role,
+  };
+});
+
+export const getCommittee = cache(async (): Promise<CommitteeMember[]> => {
+  const { eventId } = await requireEvent();
+  const members = await prisma.eventMember.findMany({
+    where: { eventId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, phoneNumber: true, role: true },
+  });
+  return members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    phone: m.phoneNumber ? formatPhone(m.phoneNumber) : "",
+    role: m.role,
   }));
+});
+
+export const getContributors = cache(async (): Promise<ContributorRow[]> => {
+  const { eventId } = await requireEvent();
+  const [contributors, pledges, payments] = await Promise.all([
+    prisma.contributor.findMany({
+      where: { eventId },
+      select: {
+        id: true,
+        name: true,
+        phoneNumber: true,
+        side: true,
+        relation: true,
+        ownerId: true,
+        owner: { select: { name: true } },
+        cardType: true,
+        cardIssuedAt: true,
+      },
+    }),
+    prisma.pledge.groupBy({ by: ["contributorId"], where: { eventId }, _sum: { amount: true } }),
+    prisma.payment.groupBy({
+      by: ["contributorId"],
+      where: { eventId },
+      _sum: { amount: true },
+      _max: { paidOn: true },
+    }),
+  ]);
+
+  const pledgedBy = new Map(pledges.map((p) => [p.contributorId, p._sum.amount ?? 0]));
+  const paidBy = new Map(payments.map((p) => [p.contributorId, p]));
+
+  return contributors
+    .map((c) => {
+      const pledged = pledgedBy.get(c.id) ?? 0;
+      const pay = paidBy.get(c.id);
+      const paid = pay?._sum.amount ?? 0;
+      return {
+        id: c.id,
+        name: c.name,
+        phone: c.phoneNumber ? formatPhone(c.phoneNumber) : "",
+        side: c.side ? (c.side.toLowerCase() as Side) : null,
+        relation: c.relation,
+        owner_id: c.ownerId,
+        owner_name: c.owner?.name ?? null,
+        card_type: c.cardType ? (c.cardType.toLowerCase() as CardType) : null,
+        card_issued: c.cardIssuedAt !== null,
+        pledged,
+        paid,
+        balance: Math.max(0, pledged - paid),
+        last_paid_on: pay?._max.paidOn ? day(pay._max.paidOn) : null,
+        status: statusOf(pledged, paid),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+});
+
+export async function getContributor(id: string): Promise<ContributorRow | undefined> {
+  return (await getContributors()).find((c) => c.id === id);
 }
 
-export function getContributor(id: number): ContributorRow | undefined {
-  return getContributors().find((c) => c.id === id);
-}
-
-export function getSummary() {
-  const contributors = getContributors();
-  const wedding = getWedding();
+export async function getSummary() {
+  const { eventId } = await requireEvent();
+  const [contributors, event] = await Promise.all([getContributors(), getEvent()]);
   const sum = (pick: (c: ContributorRow) => number) =>
     contributors.reduce((total, c) => total + pick(c), 0);
 
-  const weekAgo = new Date(`${todayIso()}T00:00:00Z`);
+  const weekAgo = dateOnly(todayIso());
   weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
-  const thisWeek = db()
-    .prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE paid_on >= ?")
-    .get(weekAgo.toISOString().slice(0, 10)) as { total: number };
+  const thisWeek = await prisma.payment.aggregate({
+    where: { eventId, paidOn: { gte: weekAgo } },
+    _sum: { amount: true },
+  });
 
   const count = (status: Status) => contributors.filter((c) => c.status === status).length;
   return {
-    wedding,
-    target: wedding.target,
+    event,
+    target: event.target,
     pledged: sum((c) => c.pledged),
     collected: sum((c) => c.paid),
     outstanding: sum((c) => c.balance),
-    collectedThisWeek: thisWeek.total,
+    collectedThisWeek: thisWeek._sum.amount ?? 0,
     people: contributors.length,
     withBalance: contributors.filter((c) => c.balance > 0).length,
     counts: { paid: count("paid"), partial: count("partial"), unpaid: count("unpaid") },
@@ -128,38 +211,88 @@ export function getSummary() {
 }
 
 /** Totals per 7-day window, oldest first, ending today. */
-export function getWeeklyCollections(weeks = 8) {
-  const end = new Date(`${todayIso()}T00:00:00Z`);
-  const result: { start: string; total: number }[] = [];
-  const query = db().prepare(
-    "SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE paid_on BETWEEN ? AND ?",
-  );
-  for (let i = weeks - 1; i >= 0; i--) {
-    const to = new Date(end);
-    to.setUTCDate(end.getUTCDate() - i * 7);
-    const from = new Date(to);
-    from.setUTCDate(to.getUTCDate() - 6);
-    const start = from.toISOString().slice(0, 10);
-    const { total } = query.get(start, to.toISOString().slice(0, 10)) as { total: number };
-    result.push({ start, total });
+export async function getWeeklyCollections(weeks = 8) {
+  const { eventId } = await requireEvent();
+  const end = dateOnly(todayIso());
+  const first = new Date(end);
+  first.setUTCDate(end.getUTCDate() - weeks * 7 + 1);
+
+  const payments = await prisma.payment.findMany({
+    where: { eventId, paidOn: { gte: first, lte: end } },
+    select: { amount: true, paidOn: true },
+  });
+
+  const result = Array.from({ length: weeks }, (_, i) => {
+    const start = new Date(first);
+    start.setUTCDate(first.getUTCDate() + i * 7);
+    return { start: day(start), total: 0 };
+  });
+  for (const p of payments) {
+    const index = Math.floor((p.paidOn.getTime() - first.getTime()) / (7 * 86_400_000));
+    if (result[index]) result[index].total += p.amount;
   }
   return result;
 }
 
-const PAYMENT_SELECT = `
-  SELECT y.id, y.contributor_id, c.name AS contributor_name, c.phone AS contributor_phone,
-         y.amount, y.method, y.reference, m.name AS received_by_name, y.paid_on, y.note, y.created_at
-    FROM payments y
-    JOIN contributors c ON c.id = y.contributor_id
-    LEFT JOIN committee_members m ON m.id = y.received_by`;
+const PAYMENT_SELECT = {
+  id: true,
+  receiptNo: true,
+  contributorId: true,
+  contributor: { select: { name: true, phoneNumber: true } },
+  amount: true,
+  method: true,
+  reference: true,
+  receivedBy: { select: { name: true } },
+  paidOn: true,
+  note: true,
+  createdAt: true,
+} as const;
 
-export function getPayments(limit = 500): PaymentRow[] {
-  return plain<PaymentRow>(
-    db().prepare(`${PAYMENT_SELECT} ORDER BY y.paid_on DESC, y.id DESC LIMIT ?`).all(limit),
-  );
+type PaymentRecord = {
+  id: string;
+  receiptNo: number;
+  contributorId: string;
+  contributor: { name: string; phoneNumber: string | null };
+  amount: number;
+  method: string;
+  reference: string;
+  receivedBy: { name: string } | null;
+  paidOn: Date;
+  note: string;
+  createdAt: Date;
+};
+
+function toPaymentRow(p: PaymentRecord): PaymentRow {
+  return {
+    id: p.id,
+    receipt_no: p.receiptNo,
+    contributor_id: p.contributorId,
+    contributor_name: p.contributor.name,
+    contributor_phone: p.contributor.phoneNumber ? formatPhone(p.contributor.phoneNumber) : "",
+    amount: p.amount,
+    method: p.method.toLowerCase() as PaymentMethod,
+    reference: p.reference,
+    received_by_name: p.receivedBy?.name ?? null,
+    paid_on: day(p.paidOn),
+    note: p.note,
+    created_at: p.createdAt.toISOString(),
+  };
 }
 
-export function getPayment(id: number): PaymentRow | undefined {
-  const row = db().prepare(`${PAYMENT_SELECT} WHERE y.id = ?`).get(id);
-  return row ? { ...(row as PaymentRow) } : undefined;
+export async function getPayments(limit = 500): Promise<PaymentRow[]> {
+  const { eventId } = await requireEvent();
+  const payments = await prisma.payment.findMany({
+    where: { eventId },
+    orderBy: [{ paidOn: "desc" }, { receiptNo: "desc" }],
+    take: limit,
+    select: PAYMENT_SELECT,
+  });
+  return payments.map(toPaymentRow);
+}
+
+export async function getPayment(id: string): Promise<PaymentRow | undefined> {
+  if (!isUuid(id)) return undefined;
+  const { eventId } = await requireEvent();
+  const payment = await prisma.payment.findFirst({ where: { id, eventId }, select: PAYMENT_SELECT });
+  return payment ? toPaymentRow(payment) : undefined;
 }

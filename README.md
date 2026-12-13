@@ -20,25 +20,22 @@ npm run dev
 
 Then open http://localhost:3330. The port is fixed to 3330 in the `dev` and `start` scripts in `package.json` (and in `.claude/launch.json` for the Claude preview), so it never collides with other apps on 3000 or 3001.
 
-Data is kept in a SQLite file at `data/wedds.db`, using the SQLite built into Node.js (version 22.13 or newer), so no database server is needed. The first run fills it with sample data so the screens have something to show.
-
-To start again from the sample data, stop the server and delete the database:
+The data lives in Postgres, so start it first (see below). On a fresh database:
 
 ```bash
-npm run db:reset
+cp .env.example .env   # first time only
+npm run db:up          # start Postgres
+npm run db:migrate     # create the tables
+npm run db:seed        # optional: a demo account with a sample wedding
 ```
 
-To start with no sample data, delete the database and start with `WEDDS_SAMPLE_DATA=0`:
+The demo account signs in with phone `0712 400 100` and password `karibu-wedds-demo` (set in [prisma/seed.ts](prisma/seed.ts), for local use only). Seeding again does nothing once the demo account exists.
 
-```bash
-npm run db:reset && WEDDS_SAMPLE_DATA=0 npm run dev
-```
+The old SQLite file under `data/` is no longer read; the code for it is removed in the next step.
 
-Set `WEDDS_DB` to keep the database file somewhere else.
+## Postgres
 
-## Postgres (in progress)
-
-The app is moving from SQLite to Postgres with Prisma. Postgres runs in Docker; the app itself still runs on your machine.
+The app keeps its data in Postgres, through Prisma. Postgres runs in Docker; the app itself still runs on your machine.
 
 ```bash
 cp .env.example .env   # first time only
@@ -68,6 +65,7 @@ When you add a variable, put it in `.env.example`, `.env`, `.claude/settings.jso
 | `npm run db:logs` | Follow the Postgres logs |
 | `npm run db:psql` | Open a `psql` shell |
 | `npm run db:migrate` | Apply migrations, or create one after editing `prisma/schema.prisma` |
+| `npm run db:seed` | Add the demo account and sample wedding |
 | `npm run db:studio` | Browse the data in Prisma Studio |
 
 The schema is in [prisma/schema.prisma](prisma/schema.prisma). The Prisma client is generated into `generated/prisma` on `npm install` (it is git-ignored). After pulling, run `npm run db:migrate` to bring your database up to date.
@@ -89,7 +87,23 @@ People sign in with their phone number and a password; there are no SMS codes ye
 - Every app page and every action needs a signed-in user. Signed-out visitors are sent to the sign-in page and back to where they were going afterwards.
 - Passwords are hashed with scrypt. The session cookie holds a random token; the database keeps only its SHA-256 hash, so a leaked database cannot be used to sign in. Sessions last 30 days, and signing out deletes them.
 
-For now the sidebar shows your event, but the contributors and payments pages still read the SQLite sample data. Moving them onto your event in Postgres is the next step.
+## Events and roles
+
+- One account can run several events. **Your events** (the event card in the sidebar, or the event name at the top on a phone) lists them: open another one, create a **New event**, or **Edit** the current one's date, venue, target and payment details.
+- Everything you see and change belongs to the current event: its dashboard, contributors, payments and receipt numbers (RCPT-0001 onwards, per event). Other events' data can't be reached from it, even by pasting a link.
+- Bride's and groom's sides are asked for only at weddings and engagements.
+- Kiswahili messages name the event: "Kamati ya Harusi ya Neema & Baraka" for a wedding, the event name for others.
+
+What each committee role can do:
+
+| | Owner, Admin | Treasurer | Member |
+|---|:-:|:-:|:-:|
+| See the dashboard, contributors and payments | ✓ | ✓ | ✓ |
+| Add contributors | ✓ | ✓ | ✓ |
+| Record payments, mark cards issued | ✓ | ✓ | |
+| Edit the event's details | ✓ | | |
+
+The rules are in [lib/roles.ts](lib/roles.ts) and every action checks them on the server. Inviting people onto a committee comes next.
 
 ## Stack
 

@@ -3,14 +3,20 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { getCommittee, getContributors, getWedding } from "@/lib/data";
+import { Card } from "@/components/ui/card";
+import { getCommittee, getContributors, getEvent } from "@/lib/data";
+import { NOT_ALLOWED, can } from "@/lib/roles";
 import { todayIso } from "@/lib/format";
 import { PaymentForm } from "./payment-form";
 
 async function LoadedForm({ searchParams }: { searchParams: Promise<{ contributor?: string }> }) {
   const { contributor } = await searchParams;
   await io();
-  const contributors = getContributors().map(({ id, name, phone, pledged, paid, balance, card_type }) => ({
+  const [all, committee, event] = await Promise.all([getContributors(), getCommittee(), getEvent()]);
+  if (!can(event.role, "money:record")) {
+    return <Card className="max-w-2xl px-6 py-8 text-muted-foreground">{NOT_ALLOWED}</Card>;
+  }
+  const contributors = all.map(({ id, name, phone, pledged, paid, balance, card_type }) => ({
     id,
     name,
     phone,
@@ -19,15 +25,14 @@ async function LoadedForm({ searchParams }: { searchParams: Promise<{ contributo
     balance,
     card_type,
   }));
-  const requested = Number(contributor);
-  const initial = contributors.some((c) => c.id === requested) ? requested : null;
+  const initial = contributors.some((c) => c.id === contributor) ? (contributor as string) : null;
   return (
     <PaymentForm
       // Remount when the preselected person changes so the form resets.
       key={initial ?? "none"}
       contributors={contributors}
-      committee={getCommittee()}
-      wedding={getWedding()}
+      committee={committee}
+      event={event}
       initialContributorId={initial}
       today={todayIso()}
     />

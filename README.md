@@ -53,6 +53,18 @@ It listens on `localhost:5442` (5432 is often taken by a local Postgres; change 
 | `npm run db:down` | Stop it (data is kept) |
 | `npm run db:logs` | Follow the Postgres logs |
 | `npm run db:psql` | Open a `psql` shell |
+| `npm run db:migrate` | Apply migrations, or create one after editing `prisma/schema.prisma` |
+| `npm run db:studio` | Browse the data in Prisma Studio |
+
+The schema is in [prisma/schema.prisma](prisma/schema.prisma). The Prisma client is generated into `generated/prisma` on `npm install` (it is git-ignored). After pulling, run `npm run db:migrate` to bring your database up to date.
+
+How the data is organised:
+
+- A **Tenant** (workspace) owns **Events** (wedding, send-off, kitchen party…). Signing up will create a personal tenant and a first event.
+- Each event has a committee of **EventMembers** with a role (owner, admin, treasurer, member), and **Contributors** with their **Pledges** and **Payments**.
+- Every row carries `tenantId`, and child rows reference their parent through `(id, tenantId)`, so the database rejects data that crosses tenants.
+- Totals, balances and statuses are always calculated from pledges and payments, never stored.
+- The database also rejects zero or negative amounts, phone numbers not in `+255…` form, and the same M-Pesa or bank reference recorded twice in one event.
 
 ## Before putting it online
 

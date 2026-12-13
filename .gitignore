@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local database
 /data/
+
+# prisma client (built by `prisma generate`)
+/generated/

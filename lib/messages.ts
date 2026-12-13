@@ -1,3 +1,5 @@
+import type { EventType } from "@/generated/prisma/enums";
+import { eventTitleSw } from "@/lib/events";
 import {
   PAYMENT_METHODS,
   type PaymentMethod,
@@ -7,7 +9,12 @@ import {
   internationalPhone,
 } from "@/lib/format";
 
-type Wedding = { couple: string; wedding_date: string; payment_instructions: string };
+type EventForMessage = {
+  type: EventType;
+  name: string;
+  event_date: string;
+  payment_instructions: string;
+};
 
 /** Kiswahili thank-you sent after a payment is recorded. */
 export function thankYouMessage(opts: {
@@ -16,7 +23,7 @@ export function thankYouMessage(opts: {
   method: PaymentMethod;
   pledged: number;
   paidTotal: number;
-  wedding: Wedding;
+  event: EventForMessage;
 }): string {
   const how =
     opts.method === "cash" ? "taslimu" : `kupitia ${PAYMENT_METHODS[opts.method]}`;
@@ -29,7 +36,7 @@ export function thankYouMessage(opts: {
         : ` Salio la ahadi yako ni ${formatTZS(balance)}.`;
   return (
     `Asante sana ${firstName(opts.name)}! Tumepokea mchango wako wa ${formatTZS(opts.amount)} ${how}.` +
-    `${status} Mungu akubariki. — Kamati ya Harusi ya ${opts.wedding.couple}`
+    `${status} Mungu akubariki. — Kamati ya ${eventTitleSw(opts.event)}`
   );
 }
 
@@ -38,14 +45,14 @@ export function reminderMessage(opts: {
   name: string;
   pledged: number;
   balance: number;
-  wedding: Wedding;
+  event: EventForMessage;
 }): string {
-  const howToPay = opts.wedding.payment_instructions
-    ? ` Unaweza kulipa kupitia ${opts.wedding.payment_instructions}.`
+  const howToPay = opts.event.payment_instructions
+    ? ` Unaweza kulipa kupitia ${opts.event.payment_instructions}.`
     : "";
   return (
     `Habari ${firstName(opts.name)}, tunakushukuru kwa ahadi yako ya ${formatTZS(opts.pledged)} ` +
-    `kwa harusi ya ${opts.wedding.couple} (${formatDate(opts.wedding.wedding_date)}). ` +
+    `kwa ${eventTitleSw(opts.event)} (${formatDate(opts.event.event_date)}). ` +
     `Salio ni ${formatTZS(opts.balance)}.${howToPay} Asante!`
   );
 }

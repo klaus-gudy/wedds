@@ -1,23 +1,44 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { io } from "next/cache";
 import { Heart } from "lucide-react";
+import { signOut } from "@/app/(auth)/actions";
 import { BottomNav, BottomNavList, SidebarNav, SidebarNavList } from "@/components/nav-links";
-import { getWedding } from "@/lib/data";
+import { UserMenu } from "@/components/user-menu";
+import { getCurrentEvent, requireUser } from "@/lib/auth";
+import { EVENT_TYPES } from "@/lib/events";
 import { formatDate } from "@/lib/format";
 
-async function WeddingCard() {
-  await io();
-  const wedding = getWedding();
+/** The signed-in user's current event, and their account, from Postgres. */
+async function AccountPanel() {
+  const user = await requireUser();
+  const event = await getCurrentEvent(user.id);
   return (
-    <div className="rounded-lg border bg-card px-3.5 py-3 shadow-sm">
-      <div className="text-xs text-muted-foreground">Wedding</div>
-      <div className="mt-0.5 text-sm font-semibold">{wedding.couple}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">
-        {formatDate(wedding.wedding_date)}
-        {wedding.venue ? ` · ${wedding.venue}` : ""}
+    <>
+      {event ? (
+        <div className="rounded-lg border bg-card px-3.5 py-3 shadow-sm">
+          <div className="text-xs text-muted-foreground">{EVENT_TYPES[event.type]}</div>
+          <div className="mt-0.5 text-sm font-semibold">{event.name}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {formatDate(event.eventDate.toISOString())}
+            {event.venue ? ` · ${event.venue}` : ""}
+          </div>
+        </div>
+      ) : null}
+      <div className="order-last mt-auto">
+        <UserMenu user={user} />
       </div>
-    </div>
+    </>
+  );
+}
+
+async function MobileAccount() {
+  const user = await requireUser();
+  return (
+    <form action={signOut} className="ml-auto">
+      <button type="submit" className="h-9 rounded-lg px-3 text-sm text-muted-foreground hover:bg-sidebar-accent">
+        Sign out <span className="sr-only">{user.name}</span>
+      </button>
+    </form>
   );
 }
 
@@ -40,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Logo />
         </div>
         <Suspense fallback={<div className="h-[74px] rounded-lg border bg-card" />}>
-          <WeddingCard />
+          <AccountPanel />
         </Suspense>
         <Suspense fallback={<SidebarNavList />}>
           <SidebarNav />
@@ -49,6 +70,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center border-b bg-sidebar px-4 md:hidden print:hidden">
           <Logo />
+          <Suspense>
+            <MobileAccount />
+          </Suspense>
         </header>
         <main className="flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-8 md:pb-12">
           <div className="mx-auto flex max-w-6xl flex-col gap-6">{children}</div>

@@ -7,7 +7,7 @@
 | **Scope** | Pledge (ahadi) and contribution tracking for Tanzanian family events |
 | **Currency** | TZS, whole shillings only |
 
-**Progress:** §1–§5 drafted · §6.1 Event Owner drafted · §6.2–§6.6 to come
+**Progress:** §1–§5 drafted · §6.1 Event Owner and §6.3 Treasurer drafted · §6.2, §6.4–§6.6 to come
 
 ---
 
@@ -161,7 +161,88 @@ The owner starts everything: they sign up, create the event, set the target and 
 ---
 
 ### 6.2 Admin (A2) — *to be written next*
-### 6.3 Treasurer (A3) — *to be written*
+### 6.3 Treasurer (A3)
+
+The treasurer is the one person the committee trusts with the money. They receive mobile-money and cash contributions, record each one, hand the contributor a receipt and a thank-you, and release invitation cards once a pledge is paid. Owners and Admins can do everything a treasurer does (§4.1); this section describes the money work itself.
+
+#### User stories
+
+1. As a treasurer, I want to record a payment in under 30 seconds right after the M-Pesa SMS arrives, so that the ledger is never behind my phone.
+2. As a treasurer, I want to see the person's pledge, paid-so-far and balance before I save, so that I catch a wrong person or wrong amount before it becomes a record.
+3. As a treasurer, I want the system to refuse an M-Pesa transaction ID I already recorded, so that the same money is never counted twice.
+4. As a treasurer, I want every payment to get a numbered receipt I can print or send, so that contributors trust the committee and I can answer "did you get my money?" with a number.
+5. As a treasurer, I want to send a Kiswahili thank-you by WhatsApp or SMS with one tap after saving, so that every contributor is thanked the same day.
+6. As a treasurer, I want to record money that arrived for someone who isn't on the list yet, without losing what I typed, so that walk-up contributions at a meeting are not delayed.
+7. As a treasurer, I want to mark an invitation card as issued only when the person has paid, so that cards don't go to people who still owe.
+8. As a treasurer, I want to correct a payment I recorded wrongly (wrong person, wrong amount) without deleting it, so that the receipt sequence stays complete and the committee can see what changed.
+9. As a treasurer, I want to list and total payments by date, method and who received them, so that I can match the ledger to the M-Pesa statement and the cash in hand at each meeting.
+
+#### Requirements
+
+| ID | Requirement | Pri | Status |
+|---|---|---|---|
+| TRE-01 | **Record payment**: contributor, amount, method (M-Pesa, Mixx by Yas, Airtel Money, HaloPesa, Cash, Bank), reference, date received, received-by, note. | P0 | Built |
+| TRE-02 | **Live preview before saving**: pledged, paid so far, balance; paid-after, status after, card readiness after; the thank-you text as it will be sent. | P0 | Built |
+| TRE-03 | **Quick amounts**: "Full balance", 100,000, 50,000. Amount pre-fills with the balance when a person is chosen. | P1 | Built |
+| TRE-04 | **Duplicate reference blocked** per event and method (BR-06), with a clear message. | P0 | Built |
+| TRE-05 | **Sequential receipt** RCPT-0001… assigned in the same transaction as the payment (BR-05). | P0 | Built |
+| TRE-06 | **Receipt page**: printable; shows event, receipt no., from, amount, method, reference, date, received-by, pledge, total paid, balance, card state. | P0 | Built |
+| TRE-07 | **Thank-you** in Kiswahili via WhatsApp or SMS from the receipt; hidden with a note when the person has no phone. | P0 | Built |
+| TRE-08 | **Add contributor then pay**: "Add them first" goes to the contributor form and returns to the payment form with that person chosen. | P0 | Built |
+| TRE-09 | **Payments list**: newest first, total at the bottom, each row opens its receipt. | P0 | Built |
+| TRE-10 | **Issue card**: "Mark issued" for a contributor with a card type whose status is Paid; undo allowed. | P0 | Partial — server does not check Paid |
+| TRE-11 | **Reject future dates** on the server, not only in the date picker. | P0 | Partial — UI only |
+| TRE-12 | **Void / correct a payment**: a voided payment keeps its receipt number, shows as *Voided* with who and why, and stops counting in totals. A correction = void + new payment. | P0 | Not built |
+| TRE-13 | **Filter and total payments** by date range, method and received-by (cash-up per meeting, M-Pesa reconciliation). | P1 | Not built |
+| TRE-14 | **Receipt as-of its date**: a reprinted receipt shows the balance right after *that* payment, not today's. | P1 | Not built — shows today's figures |
+| TRE-15 | **Share receipt** with the contributor as a link or image, not only the thank-you text. | P1 | Not built |
+| TRE-16 | **Payment without a pledge** (a gift with no ahadi) is accepted and marks the person Paid (BR-02). | P0 | Built |
+| TRE-17 | **Import from M-Pesa statement** or paste an M-Pesa SMS to fill amount, reference and date. | P2 | Not built |
+
+#### Acceptance criteria
+
+**TRE-01 Record payment**
+- [ ] Given a Treasurer, Admin or Owner, when they save a valid payment, then it appears in the payments list, the contributor's paid and balance update, the dashboard totals update, and they land on its receipt.
+- [ ] Given a Member, then the record-payment page shows "Your role on this event's committee can't do that. Ask the owner." and a direct POST is refused the same way.
+- [ ] Amount must be a whole number > 0 and ≤ 2,000,000,000; `150,000` and `150000` both read as 150,000.
+- [ ] The contributor and the received-by person must belong to the current event; an id from another event is rejected.
+- [ ] Received-by defaults to the event's Treasurer; date defaults to today.
+- [ ] If saving fails, what was typed stays in the form.
+
+**TRE-04 Duplicate reference**
+- [ ] Given M-Pesa reference `SLK4H7Q2XP` already recorded in this event, when the same reference is saved again with method M-Pesa, then nothing is saved and the form says "A payment with this reference is already recorded for this event."
+- [ ] The same reference under a *different* method, or in a *different* event, is accepted.
+- [ ] Any number of payments with an empty reference are accepted.
+
+**TRE-05 Receipt numbers**
+- [ ] Two treasurers saving at the same moment get two different, consecutive numbers.
+- [ ] Numbers never repeat in an event and are never reused — including after a void (TRE-12).
+
+**TRE-07 Thank-you**
+- [ ] Message reads: thanks by first name, amount, method ("taslimu" for cash), then either "Ahadi yako … imekamilika" (fully paid), "Salio … ni …" (balance left) or nothing (no pledge), signed "Kamati ya Harusi ya …".
+- [ ] WhatsApp opens `wa.me/<international number>` with the text typed in; SMS opens the phone's messages app with the body filled.
+
+**TRE-10 Issue card**
+- [ ] "Mark issued" is offered only when the person has a card type and status Paid; otherwise the card shows "On hold until paid".
+- [ ] The server refuses to mark a card issued for someone not Paid (currently missing).
+- [ ] Only Owner, Admin and Treasurer can mark or undo; a Member sees the state only.
+
+**TRE-12 Void payment**
+- [ ] Only Owner, Admin or Treasurer can void; a reason is required.
+- [ ] The voided payment stays in the list and on its receipt, marked Voided, with who voided it and when.
+- [ ] Totals, balances, statuses and card readiness drop the voided amount immediately.
+- [ ] A voided payment's reference can be recorded again on a new payment.
+- [ ] If voiding drops someone below Paid and their card was already issued, the committee is warned.
+
+#### Open questions — Treasurer
+
+| # | Question | Who | Blocking? |
+|---|---|---|---|
+| Q5 | Should a reference be **required** for M-Pesa / mobile money / bank, and optional only for cash? | Stakeholder | No |
+| Q6 | Allow **overpayment** (paying more than the pledge) silently, warn, or turn the extra into a new pledge? | Stakeholder | No |
+| Q7 | Who may **void** — Treasurer alone, or Treasurer + approval by Owner? | Stakeholder | Yes, for TRE-12 |
+| Q8 | Can a card be issued **before full payment** at the committee's discretion (e.g. VIP, close family)? | Stakeholder | No |
+| Q9 | Should "Record payment" be hidden from Members on the payments page (it shows today, then refuses)? | Design | No |
 ### 6.4 Committee Member (A4) — *to be written*
 ### 6.5 Contributor (A5) — *to be written*
 ### 6.6 Visitor (A6) — *to be written*
@@ -183,6 +264,6 @@ The owner starts everything: they sign up, create the event, set the target and 
 | Phase | Scope |
 |---|---|
 | **v1.0** (now) | Accounts, events, contributors with first pledge, payments with receipts, dashboard, reminders and thank-yous via WhatsApp/SMS links, card issued flag |
-| **v1.1** | Committee invites and roles (OWN-06…08), edit contributor, add further pledges, password reset |
+| **v1.1** | Committee invites and roles (OWN-06…08), void payment (TRE-12), server checks for card issue and dates (TRE-10, TRE-11), edit contributor, add further pledges, password reset |
 | **v1.2** | Export, ownership transfer, per-member "my people" view |
 | **Later** | In-app mobile-money collection, server-sent SMS, shared workspaces |

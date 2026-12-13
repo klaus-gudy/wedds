@@ -7,7 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:reset": "node -e \"require('node:fs').rmSync('data/wedds.db',{force:true})\""
+    "db:reset": "node -e \"require('node:fs').rmSync('data/wedds.db',{force:true})\"",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f postgres",
+    "db:psql": "docker compose exec postgres psql -U wedds -d wedds"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

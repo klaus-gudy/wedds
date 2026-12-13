@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
+import { ChevronsUpDown, Heart } from "lucide-react";
 import { signOut } from "@/app/(auth)/actions";
 import { BottomNav, BottomNavList, SidebarNav, SidebarNavList } from "@/components/nav-links";
 import { UserMenu } from "@/components/user-menu";
@@ -14,16 +14,27 @@ async function AccountPanel() {
   const event = await getCurrentEvent(user.id);
   return (
     <>
-      {event ? (
-        <div className="rounded-lg border bg-card px-3.5 py-3 shadow-sm">
-          <div className="text-xs text-muted-foreground">{EVENT_TYPES[event.type]}</div>
-          <div className="mt-0.5 text-sm font-semibold">{event.name}</div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {formatDate(event.eventDate.toISOString())}
-            {event.venue ? ` · ${event.venue}` : ""}
-          </div>
-        </div>
-      ) : null}
+      <Link
+        href="/events"
+        className="group rounded-lg border bg-card px-3.5 py-3 shadow-sm hover:border-primary/40"
+        aria-label={event ? `${event.name}: switch or edit events` : "Create an event"}
+      >
+        {event ? (
+          <>
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              {EVENT_TYPES[event.type]}
+              <ChevronsUpDown className="size-3.5 group-hover:text-foreground" aria-hidden />
+            </div>
+            <div className="mt-0.5 text-sm font-semibold">{event.name}</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {formatDate(event.eventDate.toISOString())}
+              {event.venue ? ` · ${event.venue}` : ""}
+            </div>
+          </>
+        ) : (
+          <div className="text-sm font-medium text-primary">Create your first event</div>
+        )}
+      </Link>
       <div className="order-last mt-auto">
         <UserMenu user={user} />
       </div>
@@ -33,12 +44,22 @@ async function AccountPanel() {
 
 async function MobileAccount() {
   const user = await requireUser();
+  const event = await getCurrentEvent(user.id);
   return (
-    <form action={signOut} className="ml-auto">
-      <button type="submit" className="h-9 rounded-lg px-3 text-sm text-muted-foreground hover:bg-sidebar-accent">
-        Sign out <span className="sr-only">{user.name}</span>
-      </button>
-    </form>
+    <>
+      <Link
+        href="/events"
+        className="ml-3 flex min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium hover:bg-sidebar-accent"
+      >
+        <span className="truncate">{event?.name ?? "Events"}</span>
+        <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
+      <form action={signOut} className="ml-auto">
+        <button type="submit" className="h-9 rounded-lg px-3 text-sm text-muted-foreground hover:bg-sidebar-accent">
+          Sign out <span className="sr-only">{user.name}</span>
+        </button>
+      </form>
+    </>
   );
 }
 
